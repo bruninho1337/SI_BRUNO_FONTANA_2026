@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -37,7 +39,7 @@ export async function createFuncaoFuncionarioAction(formData: FormData) {
 }
 
 export async function updateFuncaoFuncionarioAction(formData: FormData) {
-	const codfuncaoFuncionario = Number(getText(formData, "codfuncao_funcionario"));
+	const codfuncaoFuncionario = parseCadastroId(getText(formData, "codfuncao_funcionario"));
 
 	if (Number.isNaN(codfuncaoFuncionario)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCOES_FUNCIONARIOS_PATH), "error", "Funcao invalida para edicao."));
@@ -47,7 +49,7 @@ export async function updateFuncaoFuncionarioAction(formData: FormData) {
 }
 
 export async function deleteFuncaoFuncionarioAction(formData: FormData) {
-	const codfuncaoFuncionario = Number(getText(formData, "codfuncao_funcionario"));
+	const codfuncaoFuncionario = parseCadastroId(getText(formData, "codfuncao_funcionario"));
 
 	if (Number.isNaN(codfuncaoFuncionario)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCOES_FUNCIONARIOS_PATH), "error", "Funcao invalida para exclusao."));

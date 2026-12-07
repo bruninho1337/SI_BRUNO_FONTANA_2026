@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -38,7 +40,7 @@ export async function createPaisAction(formData: FormData) {
 }
 
 export async function updatePaisAction(formData: FormData) {
-	const codpais = Number(getText(formData, "codpais"));
+	const codpais = parseCadastroId(getText(formData, "codpais"));
 
 	if (Number.isNaN(codpais)) {
 		redirect(buildRedirect(getErrorPath(formData, PAISES_PATH), "error", "Pais invalido para edicao."));
@@ -48,7 +50,7 @@ export async function updatePaisAction(formData: FormData) {
 }
 
 export async function deletePaisAction(formData: FormData) {
-	const codpais = Number(getText(formData, "codpais"));
+	const codpais = parseCadastroId(getText(formData, "codpais"));
 
 	if (Number.isNaN(codpais)) {
 		redirect(buildRedirect(getErrorPath(formData, PAISES_PATH), "error", "Pais invalido para exclusao."));
@@ -72,6 +74,10 @@ async function savePais(formData: FormData, codpais?: number) {
 	const moeda = getText(formData, "moeda").toUpperCase();
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
 
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, PAISES_PATH), "error", "Status ativo invalido."));
+	}
+
 	if (!isLengthBetween(pais, 2, 60)) {
 		redirect(buildRedirect(getErrorPath(formData, PAISES_PATH), "error", "Pais deve ter entre 2 e 60 caracteres."));
 	}
@@ -80,7 +86,7 @@ async function savePais(formData: FormData, codpais?: number) {
 		redirect(buildRedirect(getErrorPath(formData, PAISES_PATH), "error", "Sigla deve ter entre 1 e 5 caracteres."));
 	}
 
-	if (!isLengthBetween(ddi, 1, 5)) {
+	if (!/^\+?\d{1,4}$/.test(ddi)) {
 		redirect(buildRedirect(getErrorPath(formData, PAISES_PATH), "error", "DDI deve ter entre 1 e 5 caracteres."));
 	}
 
@@ -112,7 +118,7 @@ export async function createEstadoAction(formData: FormData) {
 }
 
 export async function updateEstadoAction(formData: FormData) {
-	const codestado = Number(getText(formData, "codestado"));
+	const codestado = parseCadastroId(getText(formData, "codestado"));
 
 	if (Number.isNaN(codestado)) {
 		redirect(buildRedirect(getErrorPath(formData, ESTADOS_PATH), "error", "Estado invalido para edicao."));
@@ -122,7 +128,7 @@ export async function updateEstadoAction(formData: FormData) {
 }
 
 export async function deleteEstadoAction(formData: FormData) {
-	const codestado = Number(getText(formData, "codestado"));
+	const codestado = parseCadastroId(getText(formData, "codestado"));
 
 	if (Number.isNaN(codestado)) {
 		redirect(buildRedirect(getErrorPath(formData, ESTADOS_PATH), "error", "Estado invalido para exclusao."));
@@ -143,10 +149,14 @@ async function saveEstado(formData: FormData, codestado?: number) {
 	const uf = getText(formData, "uf").toUpperCase();
 	const estado = getText(formData, "estado");
 	const codpaisValue = getText(formData, "codpais");
-	const codpais = Number(codpaisValue);
+	const codpais = parseCadastroId(codpaisValue);
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
 
-	if (!isLengthBetween(uf, 2, 2)) {
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, ESTADOS_PATH), "error", "Status ativo invalido."));
+	}
+
+	if (!/^[A-Z]{2}$/.test(uf)) {
 		redirect(buildRedirect(getErrorPath(formData, ESTADOS_PATH), "error", "UF deve ter exatamente 2 caracteres."));
 	}
 
@@ -182,7 +192,7 @@ export async function createCidadeAction(formData: FormData) {
 }
 
 export async function updateCidadeAction(formData: FormData) {
-	const codcidade = Number(getText(formData, "codcidade"));
+	const codcidade = parseCadastroId(getText(formData, "codcidade"));
 
 	if (Number.isNaN(codcidade)) {
 		redirect(buildRedirect(getErrorPath(formData, CIDADES_PATH), "error", "Cidade invalida para edicao."));
@@ -192,7 +202,7 @@ export async function updateCidadeAction(formData: FormData) {
 }
 
 export async function deleteCidadeAction(formData: FormData) {
-	const codcidade = Number(getText(formData, "codcidade"));
+	const codcidade = parseCadastroId(getText(formData, "codcidade"));
 
 	if (Number.isNaN(codcidade)) {
 		redirect(buildRedirect(getErrorPath(formData, CIDADES_PATH), "error", "Cidade invalida para exclusao."));
@@ -211,8 +221,12 @@ export async function deleteCidadeAction(formData: FormData) {
 async function saveCidade(formData: FormData, codcidade?: number) {
 	const cidade = getText(formData, "cidade");
 	const codestValue = getText(formData, "codest");
-	const codest = Number(codestValue);
+	const codest = parseCadastroId(codestValue);
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, CIDADES_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (!isLengthBetween(cidade, 2, 50)) {
 		redirect(buildRedirect(getErrorPath(formData, CIDADES_PATH), "error", "Cidade deve ter entre 2 e 50 caracteres."));

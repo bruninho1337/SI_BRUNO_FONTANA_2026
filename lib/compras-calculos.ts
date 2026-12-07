@@ -167,10 +167,20 @@ export function allocateInstallments(total: number, percentages: number[]): numb
 	return percentages.map((percentage) => byPercentage.get(percentage)!);
 }
 
-// Despesa do item = (valor unitário bruto / soma dos valores unitários) * despesas gerais.
-// Retorna o total por item em centavos; divida pela quantidade para obter o rateio por unidade.
-export function allocatePurchaseCosts(total: number, unitValues: DecimalValue[]) {
-	return allocateMoney(total, unitValues);
+// Total líquido exato B * (C - D); discount é o desconto total já convertido pelo chamador.
+export function purchaseNetAmount(quantity: number, unitCost: DecimalValue, discount: DecimalValue) {
+	const { gross, deduction, scale } = purchaseAmounts(quantity, unitCost, discount);
+	return `${gross > deduction ? gross - deduction : ZERO}e-${scale}`;
+}
+
+// Despesa do item = (total líquido do item / soma dos totais líquidos) * despesas gerais.
+// Preserva a precisão do rateio, sem ajustar o resultado a centavos.
+export function allocatePurchaseCosts(total: number, netAmounts: DecimalValue[]) {
+	const weights = integerWeights(netAmounts);
+	if (weights.some((weight) => weight < ZERO)) throw new Error("Pesos de rateio inválidos.");
+	const sum = weights.reduce((value, weight) => value + weight, ZERO);
+	if (!Number.isFinite(total) || sum === ZERO) return weights.map(() => 0);
+	return weights.map((weight) => total * (Number(weight) / Number(sum)));
 }
 
 export function purchaseAverageCost(stock: number, currentCost: number, quantity: number, unitCost: number) {

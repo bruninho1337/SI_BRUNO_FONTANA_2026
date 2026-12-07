@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -36,7 +38,7 @@ export async function createFormaPagamentoAction(formData: FormData) {
 }
 
 export async function updateFormaPagamentoAction(formData: FormData) {
-	const codformaPagamento = Number(getText(formData, "codforma_pagamento"));
+	const codformaPagamento = parseCadastroId(getText(formData, "codforma_pagamento"));
 
 	if (Number.isNaN(codformaPagamento)) {
 		redirect(buildRedirect(getErrorPath(formData, FORMAS_PAGAMENTO_PATH), "error", "Forma de pagamento invalida para edicao."));
@@ -46,7 +48,7 @@ export async function updateFormaPagamentoAction(formData: FormData) {
 }
 
 export async function deleteFormaPagamentoAction(formData: FormData) {
-	const codformaPagamento = Number(getText(formData, "codforma_pagamento"));
+	const codformaPagamento = parseCadastroId(getText(formData, "codforma_pagamento"));
 
 	if (Number.isNaN(codformaPagamento)) {
 		redirect(buildRedirect(getErrorPath(formData, FORMAS_PAGAMENTO_PATH), "error", "Forma de pagamento invalida para exclusao."));

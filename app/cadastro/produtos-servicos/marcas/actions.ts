@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -37,7 +39,7 @@ export async function createMarcaAction(formData: FormData) {
 }
 
 export async function updateMarcaAction(formData: FormData) {
-	const codmarca = Number(getText(formData, "codmarca"));
+	const codmarca = parseCadastroId(getText(formData, "codmarca"));
 
 	if (Number.isNaN(codmarca)) {
 		redirect(buildRedirect(getErrorPath(formData, MARCAS_PATH), "error", "Marca invalida para edicao."));
@@ -47,7 +49,7 @@ export async function updateMarcaAction(formData: FormData) {
 }
 
 export async function deleteMarcaAction(formData: FormData) {
-	const codmarca = Number(getText(formData, "codmarca"));
+	const codmarca = parseCadastroId(getText(formData, "codmarca"));
 
 	if (Number.isNaN(codmarca)) {
 		redirect(buildRedirect(getErrorPath(formData, MARCAS_PATH), "error", "Marca invalida para exclusao."));

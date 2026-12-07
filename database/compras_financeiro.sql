@@ -4,7 +4,7 @@ begin;
 alter table public.compras add column if not exists motivo_cancelamento text
 	check (motivo_cancelamento is null or char_length(btrim(motivo_cancelamento)) between 1 and 500);
 alter table public.compras add column if not exists data_cancelamento timestamp;
-alter table public.compras_itens add column if not exists valor_rateio numeric(14,2);
+alter table public.compras_itens add column if not exists valor_rateio numeric;
 
 create table if not exists public.compras_parcelas (
 	modelo varchar(2) not null,

@@ -1,5 +1,9 @@
 "use server";
 
+import { isValidCnpj, normalizeCnpj } from "@/lib/fornecedores-validacao";
+
+import { parseCadastroId, isValidEmail, isValidCalendarDate } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -44,7 +48,7 @@ function hasOnlyDigits(value: string) {
 }
 
 function hasOnlyDigitsAndFormatting(value: string) {
-	return /^[\d\s().+-]+$/.test(value);
+	return /^[\d\s()./+:-]+$/.test(value);
 }
 
 function hasRepeatedDigits(value: string) {
@@ -74,38 +78,6 @@ function isValidCpf(value: string) {
 	return (secondCheckDigit === 10 ? 0 : secondCheckDigit) === digits[10];
 }
 
-function isValidCnpj(value: string) {
-	if (value.length !== 14 || hasRepeatedDigits(value)) {
-		return false;
-	}
-
-	const digits = value.split("").map(Number);
-	const getCheckDigit = (baseDigits: number[], weights: number[]) => {
-		const sum = baseDigits.reduce(
-			(total, digit, index) => total + digit * weights[index],
-			0
-		);
-		const remainder = sum % 11;
-
-		return remainder < 2 ? 0 : 11 - remainder;
-	};
-
-	const firstCheckDigit = getCheckDigit(
-		digits.slice(0, 12),
-		[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-	);
-
-	if (firstCheckDigit !== digits[12]) {
-		return false;
-	}
-
-	const secondCheckDigit = getCheckDigit(
-		digits.slice(0, 13),
-		[6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-	);
-
-	return secondCheckDigit === digits[13];
-}
 
 function isOlderThan15(dateValue: string) {
 	if (!dateValue) {
@@ -114,7 +86,7 @@ function isOlderThan15(dateValue: string) {
 
 	const birthDate = new Date(`${dateValue}T00:00:00`);
 
-	if (Number.isNaN(birthDate.getTime())) {
+	if (!isValidCalendarDate(dateValue)) {
 		return false;
 	}
 
@@ -133,7 +105,7 @@ export async function createClienteAction(formData: FormData) {
 }
 
 export async function updateClienteAction(formData: FormData) {
-	const codcliente = Number(getText(formData, "codcliente"));
+	const codcliente = parseCadastroId(getText(formData, "codcliente"));
 
 	if (Number.isNaN(codcliente)) {
 		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Cliente invalido para edicao."));
@@ -143,7 +115,7 @@ export async function updateClienteAction(formData: FormData) {
 }
 
 export async function deleteClienteAction(formData: FormData) {
-	const codcliente = Number(getText(formData, "codcliente"));
+	const codcliente = parseCadastroId(getText(formData, "codcliente"));
 
 	if (Number.isNaN(codcliente)) {
 		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Cliente invalido para exclusao."));
@@ -172,9 +144,9 @@ async function saveCliente(formData: FormData, codcliente?: number) {
 	const cepRaw = getText(formData, "cep");
 	const cep = onlyDigits(cepRaw);
 	const codcidadeValue = getText(formData, "codcidade");
-	const codcidade = Number(codcidadeValue);
+	const codcidade = parseCadastroId(codcidadeValue);
 	const codcondicaoPagamentoValue = getText(formData, "codcondicao_pagamento");
-	const codcondicaoPagamento = Number(codcondicaoPagamentoValue);
+	const codcondicaoPagamento = parseCadastroId(codcondicaoPagamentoValue);
 	const telefoneRaw = getText(formData, "telefone");
 	const telefone = onlyDigits(telefoneRaw);
 	const contato = getText(formData, "contato");
@@ -185,9 +157,13 @@ async function saveCliente(formData: FormData, codcliente?: number) {
 	const rgInscricaoEstadualRaw = getText(formData, "rg_inscricao_estadual");
 	const rgInscricaoEstadual = onlyDigits(rgInscricaoEstadualRaw);
 	const cpfCnpjRaw = getText(formData, "cpf_cnpj");
-	const cpfCnpj = onlyDigits(cpfCnpjRaw);
+	const cpfCnpj = tipo === "JURIDICA" ? normalizeCnpj(cpfCnpjRaw) : onlyDigits(cpfCnpjRaw);
 	const observacoes = getText(formData, "observacoes");
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (!["FISICA", "JURIDICA"].includes(tipo)) {
 		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Selecione o tipo do cliente."));
@@ -237,8 +213,12 @@ async function saveCliente(formData: FormData, codcliente?: number) {
 		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Contato deve ter no maximo 60 caracteres."));
 	}
 
-	if (!isLengthBetween(email, 5, 60)) {
-		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "E-mail deve ter entre 5 e 60 caracteres."));
+	if (!isLengthBetween(email, 5, 60) || !isValidEmail(email)) {
+		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Informe um e-mail valido, com 5 a 60 caracteres."));
+	}
+
+	if (tipo === "FISICA" && estadoCivil && !["SOLTEIRO", "CASADO", "SEPARADO", "DIVORCIADO", "VIUVO", "OUTRO"].includes(estadoCivil)) {
+		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "Estado civil invalido."));
 	}
 
 	if (sexo && !["MASCULINO", "FEMININO"].includes(sexo)) {
@@ -257,7 +237,7 @@ async function saveCliente(formData: FormData, codcliente?: number) {
 		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "RG/Inscricao estadual deve conter apenas digitos e ter entre 5 e 14 numeros."));
 	}
 
-	if (cpfCnpjRaw && !hasOnlyDigitsAndFormatting(cpfCnpjRaw)) {
+	if (tipo === "FISICA" && cpfCnpjRaw && !hasOnlyDigitsAndFormatting(cpfCnpjRaw)) {
 		redirect(buildRedirect(getErrorPath(formData, CLIENTES_PATH), "error", "CPF/CNPJ deve conter apenas digitos."));
 	}
 

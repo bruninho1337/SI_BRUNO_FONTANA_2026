@@ -1,5 +1,9 @@
 "use server";
 
+import { isValidCnpj, normalizeCnpj } from "@/lib/fornecedores-validacao";
+
+import { parseCadastroId, parseCadastroDecimal, isValidCalendarDate, isValidEmail } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -62,72 +66,17 @@ function isValidCpf(value: string) {
 	return (secondCheckDigit === 10 ? 0 : secondCheckDigit) === digits[10];
 }
 
-function isValidCnpj(value: string) {
-	if (value.length !== 14 || hasRepeatedDigits(value)) {
-		return false;
-	}
-
-	const digits = value.split("").map(Number);
-	const getCheckDigit = (baseDigits: number[], weights: number[]) => {
-		const sum = baseDigits.reduce(
-			(total, digit, index) => total + digit * weights[index],
-			0
-		);
-		const remainder = sum % 11;
-
-		return remainder < 2 ? 0 : 11 - remainder;
-	};
-
-	const firstCheckDigit = getCheckDigit(
-		digits.slice(0, 12),
-		[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-	);
-
-	if (firstCheckDigit !== digits[12]) {
-		return false;
-	}
-
-	const secondCheckDigit = getCheckDigit(
-		digits.slice(0, 13),
-		[6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-	);
-
-	return secondCheckDigit === digits[13];
-}
-
-function parseDecimal(value: FormDataEntryValue | null) {
-	const normalized = String(value ?? "")
-		.trim()
-		.replace(/\./g, "")
-		.replace(",", ".");
-
-	if (!normalized) {
-		return 0;
-	}
-
-	return Number(normalized);
-}
-
 function isLengthBetween(value: string, min: number, max: number) {
 	return value.length >= min && value.length <= max;
 }
 
-function isValidDate(value: string) {
-	if (!value) {
-		return false;
-	}
-
-	const date = new Date(`${value}T00:00:00`);
-
-	return !Number.isNaN(date.getTime());
-}
 
 export async function createFuncionarioAction(formData: FormData) {
 	return saveFuncionario(formData);
 }
 
 export async function updateFuncionarioAction(formData: FormData) {
-	const codfuncionario = Number(getText(formData, "codfuncionario"));
+	const codfuncionario = parseCadastroId(getText(formData, "codfuncionario"));
 
 	if (Number.isNaN(codfuncionario)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Funcionário invalido para edicao."));
@@ -137,7 +86,7 @@ export async function updateFuncionarioAction(formData: FormData) {
 }
 
 export async function deleteFuncionarioAction(formData: FormData) {
-	const codfuncionario = Number(getText(formData, "codfuncionario"));
+	const codfuncionario = parseCadastroId(getText(formData, "codfuncionario"));
 
 	if (Number.isNaN(codfuncionario)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Funcionário invalido para exclusao."));
@@ -162,29 +111,29 @@ async function saveFuncionario(formData: FormData, codfuncionario?: number) {
 	const apelido = getText(formData, "apelido");
 	const estadoCivil = getText(formData, "estado_civil");
 	const endereco = getText(formData, "endereco");
-	const numero = onlyDigits(getText(formData, "numero"));
+	const numero = getText(formData, "numero");
 	const complemento = getText(formData, "complemento");
 	const bairro = getText(formData, "bairro");
 	const cepRaw = getText(formData, "cep");
 	const cep = onlyDigits(cepRaw);
 	const codcidadeValue = getText(formData, "codcidade");
-	const codcidade = Number(codcidadeValue);
+	const codcidade = parseCadastroId(codcidadeValue);
 	const codfuncaoFuncionarioValue = getText(formData, "codfuncao_funcionario");
-	const codfuncaoFuncionario = Number(codfuncaoFuncionarioValue);
+	const codfuncaoFuncionario = parseCadastroId(codfuncaoFuncionarioValue);
 	const telefoneRaw = getText(formData, "telefone");
 	const telefone = onlyDigits(telefoneRaw);
 	const contato = getText(formData, "contato");
 	const email = getText(formData, "email");
 	const cpfRaw = getText(formData, "cpf");
-	const cpf = onlyDigits(cpfRaw);
+	const cpf = tipo === "JURIDICA" ? normalizeCnpj(cpfRaw) : onlyDigits(cpfRaw);
 	const rg = onlyDigits(getText(formData, "rg"));
 	const sexo = getText(formData, "sexo");
 	const nacionalidade = getText(formData, "nacionalidade");
 	const dataNascimento = getText(formData, "data_nascimento");
 	const dataAdmissao = getText(formData, "data_admissao");
 	const dataDemissao = getText(formData, "data_demissao");
-	const salarioBase = parseDecimal(formData.get("salario_base"));
-	const percentualComissao = parseDecimal(formData.get("percentual_comissao"));
+	const salarioBase = parseCadastroDecimal(formData.get("salario_base"));
+	const percentualComissao = parseCadastroDecimal(formData.get("percentual_comissao"));
 	const observacoes = getText(formData, "observacoes");
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
 
@@ -208,7 +157,7 @@ async function saveFuncionario(formData: FormData, codfuncionario?: number) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Endereco deve ter entre 5 e 80 caracteres."));
 	}
 
-	if (!isLengthBetween(numero, 1, 10)) {
+	if (!/^\d{1,10}$/.test(numero)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Numero deve conter entre 1 e 10 digitos."));
 	}
 
@@ -240,11 +189,11 @@ async function saveFuncionario(formData: FormData, codfuncionario?: number) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Contato deve ter no maximo 60 caracteres."));
 	}
 
-	if (email && !isLengthBetween(email, 5, 80)) {
-		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "E-mail deve ter entre 5 e 80 caracteres."));
+	if (email && (!isLengthBetween(email, 5, 80) || !isValidEmail(email))) {
+		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Informe um e-mail valido, com 5 a 80 caracteres."));
 	}
 
-	if (cpfRaw && !hasOnlyDigitsAndFormatting(cpfRaw)) {
+	if (tipo === "FISICA" && cpfRaw && !hasOnlyDigitsAndFormatting(cpfRaw)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "CPF/CNPJ deve conter apenas digitos."));
 	}
 
@@ -280,15 +229,19 @@ async function saveFuncionario(formData: FormData, codfuncionario?: number) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Nacionalidade deve ter entre 5 e 20 caracteres."));
 	}
 
-	if (tipo === "FISICA" && dataNascimento && !isValidDate(dataNascimento)) {
+	if (tipo === "FISICA" && dataNascimento && !isValidCalendarDate(dataNascimento)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Informe uma data de nascimento valida."));
 	}
 
-	if (!isValidDate(dataAdmissao)) {
+	if (!isValidCalendarDate(dataAdmissao)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Informe uma data de admissao valida."));
 	}
 
-	if (dataDemissao && !isValidDate(dataDemissao)) {
+	if (tipo === "FISICA" && dataNascimento && dataNascimento >= dataAdmissao) {
+		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Nascimento deve ser anterior a admissao."));
+	}
+
+	if (dataDemissao && !isValidCalendarDate(dataDemissao)) {
 		redirect(buildRedirect(getErrorPath(formData, FUNCIONARIOS_PATH), "error", "Informe uma data de demissao valida."));
 	}
 

@@ -1,5 +1,7 @@
 "use server";
 
+import { purchaseNetAmount } from "@/lib/compras-calculos";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -244,7 +246,7 @@ export async function createCompraAction(formData: FormData) {
 		const installmentValues = allocateInstallments(valorTotal, terms.map((term) => Number(term.percentual)));
 		if (installmentValues === null) throw new Error("Não é possível fechar o total em centavos mantendo valores iguais para percentuais iguais. Revise o total ou os percentuais da condição de pagamento.");
 		if (installmentValues.some((value) => value <= 0)) throw new Error("O total da nota é insuficiente para gerar todas as parcelas.");
-		const allocations = allocatePurchaseCosts(sumMoney([valorFrete, valorSeguro, outrasDespesas]), items.map((item) => item.valorUnitario));
+		const allocations = allocatePurchaseCosts(sumMoney([valorFrete, valorSeguro, outrasDespesas]), items.map((item) => purchaseNetAmount(item.quantidade, item.valorUnitario, item.valorDesconto)));
 
 		const produtos = await client.query<{ codproduto: number }>(
 			"select codproduto from public.produtos where codproduto = any($1::int[]) and ativo = 'S' order by codproduto for update",
@@ -303,10 +305,10 @@ export async function createCompraAction(formData: FormData) {
 			await client.query(
 				`update public.produtos
 				set quantidade_estoque = quantidade_estoque + $1,
-					preco_custo = (quantidade_estoque * preco_custo + $1::numeric * $2::numeric + $4::numeric)
+					preco_custo = (quantidade_estoque * preco_custo + $1::numeric * $2::numeric - $5::numeric + $4::numeric)
 						/ (quantidade_estoque + $1::numeric)
 				where codproduto = $3`,
-				[item.quantidade, item.valorUnitario, item.codproduto, allocations[index]]
+				[item.quantidade, item.valorUnitario, item.codproduto, allocations[index], item.valorDesconto]
 			);
 		}
 

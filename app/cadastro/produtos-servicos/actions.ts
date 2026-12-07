@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId, parseCadastroDecimal } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -28,21 +30,6 @@ function getErrorPath(formData: FormData, fallbackPath: string) {
 	return path === fallbackPath || path.startsWith(`${fallbackPath}?`) ? path : fallbackPath;
 }
 
-
-function parseDecimal(value: FormDataEntryValue | null) {
-	const rawValue = String(value ?? "").trim();
-
-	if (!rawValue) {
-		return 0;
-	}
-
-	if (!/^\d+(?:[,.]\d{1,2})?$/.test(rawValue)) {
-		return Number.NaN;
-	}
-
-	return Number(rawValue.replace(",", "."));
-}
-
 function isLengthBetween(value: string, min: number, max: number) {
 	return value.length >= min && value.length <= max;
 }
@@ -52,7 +39,7 @@ export async function createProdutoAction(formData: FormData) {
 }
 
 export async function updateProdutoAction(formData: FormData) {
-	const codproduto = Number(getText(formData, "codproduto"));
+	const codproduto = parseCadastroId(getText(formData, "codproduto"));
 
 	if (Number.isNaN(codproduto)) {
 		redirect(buildRedirect(getErrorPath(formData, PRODUTOS_PATH), "error", "Produto invalido para edicao."));
@@ -62,7 +49,7 @@ export async function updateProdutoAction(formData: FormData) {
 }
 
 export async function deleteProdutoAction(formData: FormData) {
-	const codproduto = Number(getText(formData, "codproduto"));
+	const codproduto = parseCadastroId(getText(formData, "codproduto"));
 
 	if (Number.isNaN(codproduto)) {
 		redirect(buildRedirect(getErrorPath(formData, PRODUTOS_PATH), "error", "Produto invalido para exclusao."));
@@ -83,11 +70,18 @@ async function saveProduto(formData: FormData, codproduto?: number) {
 	const codcategoriaValue = getText(formData, "codcategoria");
 	const codmarcaValue = getText(formData, "codmarca");
 	const codunidadeMedidaValue = getText(formData, "codunidade_medida");
-	const valor = parseDecimal(formData.get("valor"));
-	const precoCusto = codproduto ? 0 : parseDecimal(formData.get("preco_custo"));
-	const quantidadeEstoque = codproduto ? 0 : Number(getText(formData, "quantidade_estoque") || "0");
-	const valorDesconto = parseDecimal(formData.get("valor_desconto"));
+	if ([codcategoriaValue, codmarcaValue, codunidadeMedidaValue].some((value) => value && Number.isNaN(parseCadastroId(value)))) {
+		redirect(buildRedirect(getErrorPath(formData, PRODUTOS_PATH), "error", "Selecione categoria, marca e unidade de medida validas."));
+	}
+	const valor = parseCadastroDecimal(formData.get("valor"));
+	const precoCusto = codproduto ? 0 : parseCadastroDecimal(formData.get("preco_custo"));
+	const quantidadeEstoque = codproduto ? 0 : parseCadastroDecimal(formData.get("quantidade_estoque"));
+	const valorDesconto = parseCadastroDecimal(formData.get("valor_desconto"));
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, PRODUTOS_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (!isLengthBetween(produto, 2, 80)) {
 		redirect(buildRedirect(getErrorPath(formData, PRODUTOS_PATH), "error", "Produto deve ter entre 2 e 80 caracteres."));
@@ -117,9 +111,9 @@ async function saveProduto(formData: FormData, codproduto?: number) {
 					where codproduto = $8`,
 				[
 					produto,
-					codcategoriaValue ? Number(codcategoriaValue) : null,
-					codmarcaValue ? Number(codmarcaValue) : null,
-					codunidadeMedidaValue ? Number(codunidadeMedidaValue) : null,
+					codcategoriaValue ? parseCadastroId(codcategoriaValue) : null,
+					codmarcaValue ? parseCadastroId(codmarcaValue) : null,
+					codunidadeMedidaValue ? parseCadastroId(codunidadeMedidaValue) : null,
 					valor,
 					valorDesconto,
 					ativo,
@@ -133,9 +127,9 @@ async function saveProduto(formData: FormData, codproduto?: number) {
 				) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 				[
 					produto,
-					codcategoriaValue ? Number(codcategoriaValue) : null,
-					codmarcaValue ? Number(codmarcaValue) : null,
-					codunidadeMedidaValue ? Number(codunidadeMedidaValue) : null,
+					codcategoriaValue ? parseCadastroId(codcategoriaValue) : null,
+					codmarcaValue ? parseCadastroId(codmarcaValue) : null,
+					codunidadeMedidaValue ? parseCadastroId(codunidadeMedidaValue) : null,
 					valor,
 					precoCusto,
 					quantidadeEstoque,
@@ -157,7 +151,7 @@ export async function createServicoAction(formData: FormData) {
 }
 
 export async function updateServicoAction(formData: FormData) {
-	const codservico = Number(getText(formData, "codservico"));
+	const codservico = parseCadastroId(getText(formData, "codservico"));
 
 	if (Number.isNaN(codservico)) {
 		redirect(buildRedirect(getErrorPath(formData, SERVICOS_PATH), "error", "Servico invalido para edicao."));
@@ -167,7 +161,7 @@ export async function updateServicoAction(formData: FormData) {
 }
 
 export async function deleteServicoAction(formData: FormData) {
-	const codservico = Number(getText(formData, "codservico"));
+	const codservico = parseCadastroId(getText(formData, "codservico"));
 
 	if (Number.isNaN(codservico)) {
 		redirect(buildRedirect(getErrorPath(formData, SERVICOS_PATH), "error", "Servico invalido para exclusao."));
@@ -185,17 +179,24 @@ export async function deleteServicoAction(formData: FormData) {
 
 async function saveServico(formData: FormData, codservico?: number) {
 	const servico = getText(formData, "servico");
+	if (getText(formData, "codcategoria") && Number.isNaN(parseCadastroId(getText(formData, "codcategoria")))) {
+		redirect(buildRedirect(getErrorPath(formData, SERVICOS_PATH), "error", "Selecione uma categoria valida."));
+	}
 	const codcategoriaValue = getText(formData, "codcategoria");
-	const duracaoMinutos = Number(getText(formData, "duracao_minutos") || "0");
-	const valor = parseDecimal(formData.get("valor"));
-	const valorDesconto = parseDecimal(formData.get("valor_desconto"));
+	const duracaoMinutos = parseCadastroId(getText(formData, "duracao_minutos"));
+	const valor = parseCadastroDecimal(formData.get("valor"));
+	const valorDesconto = parseCadastroDecimal(formData.get("valor_desconto"));
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, SERVICOS_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (!isLengthBetween(servico, 2, 80)) {
 		redirect(buildRedirect(getErrorPath(formData, SERVICOS_PATH), "error", "Servico deve ter entre 2 e 80 caracteres."));
 	}
 
-	if (Number.isNaN(duracaoMinutos) || duracaoMinutos <= 0) {
+	if (Number.isNaN(duracaoMinutos) || duracaoMinutos > 2147483647) {
 		redirect(buildRedirect(getErrorPath(formData, SERVICOS_PATH), "error", "Informe uma duracao valida em minutos."));
 	}
 
@@ -215,7 +216,7 @@ async function saveServico(formData: FormData, codservico?: number) {
 					where codservico = $7`,
 					[
 						servico,
-						codcategoriaValue ? Number(codcategoriaValue) : null,
+						codcategoriaValue ? parseCadastroId(codcategoriaValue) : null,
 						duracaoMinutos,
 						valor,
 						valorDesconto,
@@ -229,7 +230,7 @@ async function saveServico(formData: FormData, codservico?: number) {
 					) values ($1, $2, $3, $4, $5, $6)`,
 					[
 						servico,
-						codcategoriaValue ? Number(codcategoriaValue) : null,
+						codcategoriaValue ? parseCadastroId(codcategoriaValue) : null,
 						duracaoMinutos,
 						valor,
 						valorDesconto,
@@ -250,7 +251,7 @@ export async function createCategoriaAction(formData: FormData) {
 }
 
 export async function updateCategoriaAction(formData: FormData) {
-	const codcategoria = Number(getText(formData, "codcategoria"));
+	const codcategoria = parseCadastroId(getText(formData, "codcategoria"));
 
 	if (Number.isNaN(codcategoria)) {
 		redirect(buildRedirect(getErrorPath(formData, CATEGORIAS_PATH), "error", "Categoria invalida para edicao."));
@@ -260,7 +261,7 @@ export async function updateCategoriaAction(formData: FormData) {
 }
 
 export async function deleteCategoriaAction(formData: FormData) {
-	const codcategoria = Number(getText(formData, "codcategoria"));
+	const codcategoria = parseCadastroId(getText(formData, "codcategoria"));
 
 	if (Number.isNaN(codcategoria)) {
 		redirect(buildRedirect(getErrorPath(formData, CATEGORIAS_PATH), "error", "Categoria invalida para exclusao."));
@@ -283,6 +284,10 @@ async function saveCategoria(formData: FormData, codcategoria?: number) {
 	const descricao = getText(formData, "descricao");
 	const tipo = getText(formData, "tipo").toUpperCase();
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, CATEGORIAS_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (!isLengthBetween(categoria, 2, 50)) {
 		redirect(buildRedirect(getErrorPath(formData, CATEGORIAS_PATH), "error", "Categoria deve ter entre 2 e 50 caracteres."));

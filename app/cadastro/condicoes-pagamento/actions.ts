@@ -1,5 +1,9 @@
 "use server";
 
+import { validPaymentPercentages } from "@/lib/compras-calculos";
+
+import { parseCadastroId, parseCadastroDecimal } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -27,20 +31,6 @@ function getErrorPath(formData: FormData, fallbackPath: string) {
 	return path === fallbackPath || path.startsWith(`${fallbackPath}?`) ? path : fallbackPath;
 }
 
-
-function parseDecimal(value: FormDataEntryValue | null) {
-	const text = String(value ?? "").trim();
-	const normalized = text.includes(",")
-		? text.replace(/\./g, "").replace(",", ".")
-		: text;
-
-	if (!normalized) {
-		return 0;
-	}
-
-	return Number(normalized);
-}
-
 function parseParcelas(formData: FormData) {
 	const numeros = formData.getAll("parcela_numero");
 	const diasVencimento = formData.getAll("parcela_dias_vencimento");
@@ -57,10 +47,10 @@ function parseParcelas(formData: FormData) {
 	}
 
 	return numeros.map((numero, index) => ({
-		numParcela: Number(numero),
-		diasVencimento: Number(diasVencimento[index]),
-		codformaPagamento: Number(formasPagamento[index]),
-		percentual: parseDecimal(percentuais[index]),
+		numParcela: parseCadastroId(numero),
+		diasVencimento: /^\d+$/.test(String(diasVencimento[index])) ? Number(diasVencimento[index]) : NaN,
+		codformaPagamento: parseCadastroId(formasPagamento[index]),
+		percentual: parseCadastroDecimal(percentuais[index], 4),
 	}));
 }
 
@@ -69,7 +59,7 @@ export async function createCondicaoPagamentoAction(formData: FormData) {
 }
 
 export async function updateCondicaoPagamentoAction(formData: FormData) {
-	const codcondicaoPagamento = Number(getText(formData, "codcondicao_pagamento"));
+	const codcondicaoPagamento = parseCadastroId(getText(formData, "codcondicao_pagamento"));
 
 	if (Number.isNaN(codcondicaoPagamento)) {
 		redirect(buildRedirect(getErrorPath(formData, CONDICOES_PAGAMENTO_PATH), "error", "Condicao de pagamento invalida para edicao."));
@@ -79,7 +69,7 @@ export async function updateCondicaoPagamentoAction(formData: FormData) {
 }
 
 export async function deleteCondicaoPagamentoAction(formData: FormData) {
-	const codcondicaoPagamento = Number(getText(formData, "codcondicao_pagamento"));
+	const codcondicaoPagamento = parseCadastroId(getText(formData, "codcondicao_pagamento"));
 
 	if (Number.isNaN(codcondicaoPagamento)) {
 		redirect(buildRedirect(getErrorPath(formData, CONDICOES_PAGAMENTO_PATH), "error", "Condicao de pagamento invalida para exclusao."));
@@ -129,10 +119,14 @@ export async function deleteCondicaoPagamentoAction(formData: FormData) {
 async function saveCondicaoPagamento(formData: FormData, codcondicaoPagamento?: number) {
 	const condicaoPagamento = getText(formData, "condicao_pagamento");
 	const parcelasCondicao = parseParcelas(formData);
-	const juro = parseDecimal(formData.get("juro"));
-	const multa = parseDecimal(formData.get("multa"));
-	const desconto = parseDecimal(formData.get("desconto"));
+	const juro = parseCadastroDecimal(formData.get("juro"));
+	const multa = parseCadastroDecimal(formData.get("multa"));
+	const desconto = parseCadastroDecimal(formData.get("desconto"));
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, CONDICOES_PAGAMENTO_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (condicaoPagamento.length < 2 || condicaoPagamento.length > 50) {
 		redirect(buildRedirect(getErrorPath(formData, CONDICOES_PAGAMENTO_PATH), "error", "Condicao de pagamento deve ter entre 2 e 50 caracteres."));
@@ -151,6 +145,7 @@ async function saveCondicaoPagamento(formData: FormData, codcondicaoPagamento?: 
 			parcela.numParcela !== index + 1 ||
 			!Number.isInteger(parcela.diasVencimento) ||
 			parcela.diasVencimento < 0 ||
+			parcela.diasVencimento > 2147483647 ||
 			!Number.isInteger(parcela.codformaPagamento) ||
 			parcela.codformaPagamento < 1 ||
 			Number.isNaN(parcela.percentual) ||
@@ -162,12 +157,7 @@ async function saveCondicaoPagamento(formData: FormData, codcondicaoPagamento?: 
 		redirect(buildRedirect(getErrorPath(formData, CONDICOES_PAGAMENTO_PATH), "error", "Revise numero, vencimento, forma e percentual das parcelas."));
 	}
 
-	const totalPercentual = parcelasCondicao.reduce(
-		(total, parcela) => total + parcela.percentual,
-		0
-	);
-
-	if (Math.abs(totalPercentual - 100) > 0.01) {
+	if (!validPaymentPercentages(parcelasCondicao.map((parcela) => parcela.percentual))) {
 		redirect(buildRedirect(getErrorPath(formData, CONDICOES_PAGAMENTO_PATH), "error", "A soma dos percentuais das parcelas deve ser 100%."));
 	}
 

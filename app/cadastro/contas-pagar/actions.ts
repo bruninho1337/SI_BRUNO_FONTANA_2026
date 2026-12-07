@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId, parseCadastroDecimal, isValidCalendarDate } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -28,40 +30,17 @@ function getErrorPath(formData: FormData, fallbackPath: string) {
 	return path === fallbackPath || path.startsWith(`${fallbackPath}?`) ? path : fallbackPath;
 }
 
-
-function parseDecimal(value: FormDataEntryValue | null) {
-	const normalized = String(value ?? "")
-		.trim()
-		.replace(/\./g, "")
-		.replace(",", ".");
-
-	if (!normalized) {
-		return 0;
-	}
-
-	return Number(normalized);
-}
-
 function isLengthBetween(value: string, min: number, max: number) {
 	return value.length >= min && value.length <= max;
 }
 
-function isValidDate(value: string) {
-	if (!value) {
-		return false;
-	}
-
-	const date = new Date(`${value}T00:00:00`);
-
-	return !Number.isNaN(date.getTime());
-}
 
 export async function createContaPagarAction(formData: FormData) {
 	return saveContaPagar(formData);
 }
 
 export async function updateContaPagarAction(formData: FormData) {
-	const codcontaPagar = Number(getText(formData, "codconta_pagar"));
+	const codcontaPagar = parseCadastroId(getText(formData, "codconta_pagar"));
 
 	if (Number.isNaN(codcontaPagar)) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Conta a pagar invalida para edicao."));
@@ -71,7 +50,7 @@ export async function updateContaPagarAction(formData: FormData) {
 }
 
 export async function deleteContaPagarAction(formData: FormData) {
-	const codcontaPagar = Number(getText(formData, "codconta_pagar"));
+	const codcontaPagar = parseCadastroId(getText(formData, "codconta_pagar"));
 
 	if (Number.isNaN(codcontaPagar)) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Conta a pagar invalida para exclusao."));
@@ -98,13 +77,13 @@ async function saveContaPagar(formData: FormData, codcontaPagar?: number) {
 	const dataEmissao = getText(formData, "data_emissao");
 	const dataVencimento = getText(formData, "data_vencimento");
 	const dataPagamento = getText(formData, "data_pagamento");
-	const valor = parseDecimal(formData.get("valor"));
-	const valorPago = parseDecimal(formData.get("valor_pago"));
+	const valor = parseCadastroDecimal(formData.get("valor"));
+	const valorPago = parseCadastroDecimal(formData.get("valor_pago"));
 	const status = getText(formData, "status").toUpperCase() || "PENDENTE";
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
 	const observacoes = getText(formData, "observacoes");
-	const codfornecedor = Number(codfornecedorValue);
-	const codformaPagamento = Number(codformaPagamentoValue);
+	const codfornecedor = parseCadastroId(codfornecedorValue);
+	const codformaPagamento = parseCadastroId(codformaPagamentoValue);
 
 	if (!isLengthBetween(contaPagar, 2, 120)) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Conta a pagar deve ter entre 2 e 120 caracteres."));
@@ -122,16 +101,20 @@ async function saveContaPagar(formData: FormData, codcontaPagar?: number) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Documento deve ter no maximo 60 caracteres."));
 	}
 
-	if (!isValidDate(dataEmissao)) {
+	if (!isValidCalendarDate(dataEmissao)) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Informe uma data de emissao valida."));
 	}
 
-	if (!isValidDate(dataVencimento)) {
+	if (!isValidCalendarDate(dataVencimento)) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Informe uma data de vencimento valida."));
 	}
 
-	if (dataPagamento && !isValidDate(dataPagamento)) {
+	if (dataPagamento && !isValidCalendarDate(dataPagamento)) {
 		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Informe uma data de pagamento valida."));
+	}
+
+	if (dataVencimento < dataEmissao || (dataPagamento && dataPagamento < dataEmissao)) {
+		redirect(buildRedirect(getErrorPath(formData, CONTAS_PAGAR_PATH), "error", "Vencimento e pagamento nao podem ser anteriores a emissao."));
 	}
 
 	if (Number.isNaN(valor) || valor <= 0) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSupplierCnpj } from "@/lib/fornecedores-validacao";
+
 import { Textarea } from "@/components/ui/textarea";
 import { useRef, useState } from "react";
 import { Calendar } from "lucide-react";
@@ -14,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { RequiredLabel } from "@/components/ui/required-label";
 import {
 	formatCep,
-	formatCpfCnpj,
+	formatCpfCnpj as formatNumericDocument,
 	formatDateInput,
 	formatInscricaoEstadual,
 	formatRg,
@@ -44,6 +46,10 @@ const fieldClass = {
 	lg: "flex flex-col gap-2 md:col-span-6",
 	xl: "flex flex-col gap-2 md:col-span-8",
 };
+
+function formatCpfCnpj(value: string, maxDigits: number) {
+	return maxDigits === 14 ? formatSupplierCnpj(value) : formatNumericDocument(value, 11);
+}
 
 function keepOnlyDigits(event: React.FormEvent<HTMLInputElement>) {
 	const input = event.currentTarget;
@@ -479,8 +485,8 @@ export function ClienteFormFields({
 							id="cpf-cnpj"
 							ref={cpfCnpjRef}
 							name="cpf_cnpj"
-							inputMode="numeric"
-							pattern={isFisica ? "\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}" : "\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2}"}
+							inputMode={isFisica ? "numeric" : "text"}
+							pattern={isFisica ? "\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}" : "[A-Z0-9]{2}\\.?[A-Z0-9]{3}\\.?[A-Z0-9]{3}\\/?[A-Z0-9]{4}-?\\d{2}"}
 							minLength={11}
 							maxLength={isFisica ? 14 : 18}
 							placeholder={isFisica ? "Ex: 000.000.000-00" : "Ex: 00.000.000/0001-00"}

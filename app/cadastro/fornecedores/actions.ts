@@ -1,9 +1,12 @@
 "use server";
 
+import { parseCadastroId, isValidEmail, isValidCpf } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { executeQuery } from "@/lib/database/db";
+import { isValidCnpj, normalizeCnpj } from "@/lib/fornecedores-validacao";
 
 const FORNECEDORES_PATH = "/cadastro/fornecedores";
 
@@ -44,7 +47,7 @@ export async function createFornecedorAction(formData: FormData) {
 }
 
 export async function updateFornecedorAction(formData: FormData) {
-	const codfornecedor = Number(getText(formData, "codfornecedor"));
+	const codfornecedor = parseCadastroId(getText(formData, "codfornecedor"));
 
 	if (Number.isNaN(codfornecedor)) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Fornecedor invalido para edicao."));
@@ -54,7 +57,7 @@ export async function updateFornecedorAction(formData: FormData) {
 }
 
 export async function deleteFornecedorAction(formData: FormData) {
-	const codfornecedor = Number(getText(formData, "codfornecedor"));
+	const codfornecedor = parseCadastroId(getText(formData, "codfornecedor"));
 
 	if (Number.isNaN(codfornecedor)) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Fornecedor invalido para exclusao."));
@@ -76,24 +79,29 @@ async function saveFornecedor(formData: FormData, codfornecedor?: number) {
 	const nomeFantasia = getText(formData, "nome_fantasia");
 	const contato = getText(formData, "contato");
 	const endereco = getText(formData, "endereco");
-	const numero = onlyDigits(getText(formData, "numero"));
+	const numero = getText(formData, "numero");
 	const complemento = getText(formData, "complemento");
 	const bairro = getText(formData, "bairro");
 	const cepRaw = getText(formData, "cep");
 	const cep = onlyDigits(cepRaw);
 	const codcidadeValue = getText(formData, "codcidade");
-	const codcidade = Number(codcidadeValue);
+	const codcidade = parseCadastroId(codcidadeValue);
 	const telefoneRaw = getText(formData, "telefone");
 	const telefone = onlyDigits(telefoneRaw);
 	const email = getText(formData, "email");
 	const rgInscricaoEstadualRaw = getText(formData, "rg_inscricao_estadual");
-	const rgInscricaoEstadual = onlyDigits(rgInscricaoEstadualRaw);
+	const isento = tipo === "JURIDICA" && rgInscricaoEstadualRaw.toUpperCase() === "ISENTO";
+	const rgInscricaoEstadual = isento ? "ISENTO" : onlyDigits(rgInscricaoEstadualRaw);
 	const cpfCnpjRaw = getText(formData, "cpf_cnpj");
-	const cpfCnpj = onlyDigits(cpfCnpjRaw);
+	const cpfCnpj = tipo === "JURIDICA" ? normalizeCnpj(cpfCnpjRaw) : onlyDigits(cpfCnpjRaw);
 	const codcondicaoPagamentoValue = getText(formData, "codcondicao_pagamento");
-	const codcondicaoPagamento = Number(codcondicaoPagamentoValue);
+	const codcondicaoPagamento = parseCadastroId(codcondicaoPagamentoValue);
 	const observacoes = getText(formData, "observacoes");
 	const ativo = getText(formData, "ativo").toUpperCase() || "S";
+
+	if (!["S", "N"].includes(ativo)) {
+		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Status ativo invalido."));
+	}
 
 	if (!["FISICA", "JURIDICA"].includes(tipo)) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Selecione o tipo do fornecedor."));
@@ -115,7 +123,7 @@ async function saveFornecedor(formData: FormData, codfornecedor?: number) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Endereco deve ter entre 5 e 80 caracteres."));
 	}
 
-	if (!isLengthBetween(numero, 1, 10)) {
+	if (!/^\d{1,10}$/.test(numero)) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Numero deve conter entre 1 e 10 digitos."));
 	}
 
@@ -139,20 +147,28 @@ async function saveFornecedor(formData: FormData, codfornecedor?: number) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Telefone deve ter 10 ou 11 numeros."));
 	}
 
-	if (!isLengthBetween(email, 5, 80)) {
-		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "E-mail deve ter entre 5 e 80 caracteres."));
+	if (!isLengthBetween(email, 5, 80) || !isValidEmail(email)) {
+		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "Informe um e-mail valido, com 5 a 80 caracteres."));
 	}
 
-	if (rgInscricaoEstadualRaw && (!isLengthBetween(rgInscricaoEstadual, 5, 14) || !hasOnlyDigitsAndFormatting(rgInscricaoEstadualRaw))) {
+	if (rgInscricaoEstadualRaw && !isento && (!isLengthBetween(rgInscricaoEstadual, 5, 14) || !hasOnlyDigitsAndFormatting(rgInscricaoEstadualRaw))) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "RG/Inscricao estadual deve conter apenas digitos e ter entre 5 e 14 numeros."));
 	}
 
-	if (cpfCnpjRaw && !hasOnlyDigitsAndFormatting(cpfCnpjRaw)) {
+	if (cpfCnpjRaw && tipo === "JURIDICA" && !isValidCnpj(cpfCnpjRaw)) {
+		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "CNPJ inválido. Confira os caracteres e os dígitos verificadores."));
+	}
+
+	if (cpfCnpjRaw && tipo === "FISICA" && !hasOnlyDigitsAndFormatting(cpfCnpjRaw)) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "CPF/CNPJ deve conter apenas digitos."));
 	}
 
-	if (cpfCnpj && ![11, 14].includes(cpfCnpj.length)) {
+	if (cpfCnpj && cpfCnpj.length !== (tipo === "FISICA" ? 11 : 14)) {
 		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "CPF deve conter 11 digitos ou CNPJ deve conter 14 digitos."));
+	}
+
+	if (tipo === "FISICA" && cpfCnpjRaw && !isValidCpf(cpfCnpjRaw)) {
+		redirect(buildRedirect(getErrorPath(formData, FORNECEDORES_PATH), "error", "CPF invalido. Confira os digitos verificadores."));
 	}
 
 	if (codcondicaoPagamentoValue && Number.isNaN(codcondicaoPagamento)) {

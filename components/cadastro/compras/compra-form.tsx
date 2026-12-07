@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RequiredLabel } from "@/components/ui/required-label";
-import { purchaseAverageCost } from "@/lib/compras-calculos";
+import { purchaseAverageCost, purchaseNetAmount } from "@/lib/compras-calculos";
 
 import { addDays, allocateInstallments, allocatePurchaseCosts, isIsoDate, purchaseDiscountExceedsTotal, purchaseItemTotal, purchaseItemTotalWithUnitDiscount, purchaseUnitDiscountTotal, purchaseToday, roundMoney, sumMoney, validPaymentPercentages, type PaymentTerm } from "@/lib/compras-calculos";
 
@@ -247,7 +247,11 @@ export function CompraForm({ fornecedores, condicoesPagamento, produtos, disable
 		...term, dataVencimento: dueDates[`${condicaoId}:${dataEmissao}:${term.num_parcela}`] ?? addDays(dataEmissao, term.dias_vencimento),
 		valor: installmentValues?.[index] ?? 0, status: "PREVISTA",
 	}));
-	const allocations = allocatePurchaseCosts(sumMoney([parseDecimal(valorFrete), parseDecimal(valorSeguro), parseDecimal(outrasDespesas)]), items.map(itemUnitValue));
+	const allocations = allocatePurchaseCosts(sumMoney([parseDecimal(valorFrete), parseDecimal(valorSeguro), parseDecimal(outrasDespesas)]), items.map((item) => {
+		const quantity = validPurchaseQuantity(item.quantidade) ? parsePurchaseQuantity(item.quantidade) : 0;
+		const discount = readOnly ? parseDecimal(item.valor_desconto) : purchaseUnitDiscountTotal(quantity, parseDecimal(item.valor_desconto));
+		return purchaseNetAmount(quantity, itemUnitValue(item), discount);
+	}));
 
 	const moneyFields = [
 		{ name: "valor_frete", label: "Frete", value: valorFrete, setter: setValorFrete },
@@ -426,12 +430,13 @@ export function CompraForm({ fornecedores, condicoesPagamento, produtos, disable
 						const validQuantity = validPurchaseQuantity(item.quantidade);
 						const quantity = validQuantity ? parsePurchaseQuantity(item.quantidade) : 0;
 						const unitAllocation = validQuantity ? (allocation ?? 0) / quantity : 0;
-						const unitCost = validQuantity ? Number(itemUnitValue(item)) + unitAllocation : 0;
+						const discountPerUnit = readOnly && validQuantity ? parseDecimal(item.valor_desconto) / quantity : parseDecimal(item.valor_desconto);
+						const unitCost = validQuantity ? Math.max(0, Number(itemUnitValue(item)) - discountPerUnit) + unitAllocation : 0;
 						const product = produtos.find((product) => product.id === item.codproduto);
 						const averageCost = !readOnly && product && validQuantity
 							? purchaseAverageCost(product.estoque, Number(product.precoCusto), quantity, unitCost)
 							: null;
-						const approximateAllocation = validQuantity && purchaseItemTotal(quantity, unitAllocation.toFixed(6), 0) !== (allocation ?? 0);
+						const approximateAllocation = validQuantity && Number(unitAllocation.toFixed(6)) !== unitAllocation;
 						const storedDiscount = parseDecimal(item.valor_desconto);
 						const unitDiscount = readOnly && validQuantity ? storedDiscount / quantity : 0;
 						const approximateDiscount = readOnly && validQuantity && purchaseUnitDiscountTotal(quantity, roundMoney(unitDiscount)) !== storedDiscount;
@@ -490,11 +495,11 @@ export function CompraForm({ fornecedores, condicoesPagamento, produtos, disable
 								<div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-end">
 									<div className={`${fieldClass} w-full sm:w-48`}>
 										<Label htmlFor={`rateio-${item.id}`} className="text-sm text-neutral-800">Rateio por unidade (R$):</Label>
-										<Input id={`rateio-${item.id}`} value={currency(unitAllocation, 6)} title={`Rateio total do item: ${currency(allocation ?? 0)}.${approximateAllocation ? " Valor por unidade arredondado na exibição." : ""}`} readOnly className="h-11 rounded-xl border-neutral-300 bg-neutral-100 px-4 text-neutral-600" />
+										<Input id={`rateio-${item.id}`} value={currency(unitAllocation, 6)} title={`Rateio total do item: ${currency(allocation ?? 0, 6)}.${approximateAllocation ? " Valor por unidade arredondado na exibição." : ""}`} readOnly className="h-11 rounded-xl border-neutral-300 bg-neutral-100 px-4 text-neutral-600" />
 									</div>
 									<div className={`${fieldClass} w-full sm:w-48`}>
 										<Label htmlFor={`custo-unitario-${item.id}`} className="text-sm text-neutral-800">Custo unitário:</Label>
-										<Input id={`custo-unitario-${item.id}`} value={currency(unitCost, 6)} title="Valor unitário + rateio por unidade." readOnly className="h-11 rounded-xl border-neutral-300 bg-neutral-100 px-4 text-neutral-600" />
+										<Input id={`custo-unitario-${item.id}`} value={currency(unitCost, 6)} title="Valor unitário − desconto unitário + rateio por unidade." readOnly className="h-11 rounded-xl border-neutral-300 bg-neutral-100 px-4 text-neutral-600" />
 									</div>
 									{!readOnly && (
 										<div className={`${fieldClass} w-full sm:w-48`}>

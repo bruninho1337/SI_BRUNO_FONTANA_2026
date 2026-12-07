@@ -1,5 +1,7 @@
 "use server";
 
+import { parseCadastroId } from "@/lib/cadastros-validacao";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -37,7 +39,7 @@ export async function createUnidadeMedidaAction(formData: FormData) {
 }
 
 export async function updateUnidadeMedidaAction(formData: FormData) {
-	const codunidadeMedida = Number(getText(formData, "codunidade_medida"));
+	const codunidadeMedida = parseCadastroId(getText(formData, "codunidade_medida"));
 
 	if (Number.isNaN(codunidadeMedida)) {
 		redirect(buildRedirect(getErrorPath(formData, UNIDADES_MEDIDA_PATH), "error", "Unidade de medida invalida para edicao."));
@@ -47,7 +49,7 @@ export async function updateUnidadeMedidaAction(formData: FormData) {
 }
 
 export async function deleteUnidadeMedidaAction(formData: FormData) {
-	const codunidadeMedida = Number(getText(formData, "codunidade_medida"));
+	const codunidadeMedida = parseCadastroId(getText(formData, "codunidade_medida"));
 
 	if (Number.isNaN(codunidadeMedida)) {
 		redirect(buildRedirect(getErrorPath(formData, UNIDADES_MEDIDA_PATH), "error", "Unidade de medida invalida para exclusao."));

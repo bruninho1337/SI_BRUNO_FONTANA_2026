@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSupplierCnpj } from "@/lib/fornecedores-validacao";
+
 import { Textarea } from "@/components/ui/textarea";
 import { useRef, useState } from "react";
 
@@ -14,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { RequiredLabel } from "@/components/ui/required-label";
 import {
 	formatCep,
-	formatCpfCnpj,
+	formatCpfCnpj as formatNumericDocument,
 	formatInscricaoEstadual,
 	formatRg,
 	formatTelefone,
@@ -63,6 +65,10 @@ function formatDateInput(value: string | number | Date | null | undefined) {
 
 function formatDecimalInput(value: string | number | Date | null | undefined) {
 	return String(value ?? 0).replace(".", ",");
+}
+
+function formatCpfCnpj(value: string, maxDigits: number) {
+	return maxDigits === 14 ? formatSupplierCnpj(value) : formatNumericDocument(value, 11);
 }
 
 function keepOnlyDigits(event: React.FormEvent<HTMLInputElement>) {
@@ -473,8 +479,8 @@ export function FuncionarioFormFields({
 						id="cpf"
 						ref={cpfRef}
 						name="cpf"
-						inputMode="numeric"
-						pattern={isFisica ? "\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}" : "\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2}"}
+						inputMode={isFisica ? "numeric" : "text"}
+						pattern={isFisica ? "\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}" : "[A-Z0-9]{2}\\.?[A-Z0-9]{3}\\.?[A-Z0-9]{3}\\/?[A-Z0-9]{4}-?\\d{2}"}
 						minLength={11}
 						maxLength={isFisica ? 14 : 18}
 						required

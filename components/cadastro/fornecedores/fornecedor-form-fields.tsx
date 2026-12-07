@@ -1,5 +1,8 @@
 "use client";
 
+import { formatSupplierCnpj, formatSupplierRegistration, isValidCnpj } from "@/lib/fornecedores-validacao";
+import { isValidCpf } from "@/lib/cadastros-validacao";
+
 import { Textarea } from "@/components/ui/textarea";
 import { useRef, useState } from "react";
 
@@ -14,7 +17,6 @@ import { RequiredLabel } from "@/components/ui/required-label";
 import {
 	formatCep,
 	formatCpfCnpj,
-	formatInscricaoEstadual,
 	formatRg,
 	formatTelefone,
 	onlyDigits,
@@ -94,6 +96,11 @@ export function FornecedorFormFields({
 			nextErrors.codcidade = "Selecione a cidade do fornecedor.";
 		}
 
+		const document = String(formData.get("cpf_cnpj") ?? "").trim();
+		if (document && !(isFisica ? isValidCpf(document) : isValidCnpj(document))) {
+			nextErrors.cpf_cnpj = `${isFisica ? "CPF" : "CNPJ"} inválido. Confira os dígitos verificadores.`;
+			cpfCnpjRef.current?.focus();
+		}
 		setSelectErrors(nextErrors);
 
 		if (Object.keys(nextErrors).length > 0) {
@@ -105,11 +112,11 @@ export function FornecedorFormFields({
 		const nextTipo = event.target.value;
 		setTipo(nextTipo);
 
+		clearSelectError("cpf_cnpj");
 		if (cpfCnpjRef.current) {
-			cpfCnpjRef.current.value = formatCpfCnpj(
-				cpfCnpjRef.current.value,
-				nextTipo === "FISICA" ? 11 : 14
-			);
+			cpfCnpjRef.current.value = nextTipo === "FISICA"
+				? formatCpfCnpj(cpfCnpjRef.current.value, 11)
+				: formatSupplierCnpj(cpfCnpjRef.current.value);
 		}
 	}
 
@@ -361,20 +368,20 @@ export function FornecedorFormFields({
 					<Input
 						id="rg_inscricao_estadual"
 						name="rg_inscricao_estadual"
-						inputMode="numeric"
-						pattern={isFisica ? "\\d{2}\\.?\\d{3}\\.?\\d{3}-?\\d?" : "[0-9]{5,14}"}
+						inputMode={isFisica ? "numeric" : "text"}
+						pattern={isFisica ? "\\d{2}\\.?\\d{3}\\.?\\d{3}-?\\d?" : "(?:[0-9]{5,14}|ISENTO)"}
 						minLength={5}
 						maxLength={isFisica ? 12 : 14}
-						placeholder={isFisica ? "Ex: 00.000.000-0" : "Ex: 123456789"}
+						placeholder={isFisica ? "Ex: 00.000.000-0" : "Números ou ISENTO"}
 						defaultValue={
 							isFisica
 								? formatRg(String(initialData?.rg_inscricao_estadual ?? ""))
-								: formatInscricaoEstadual(String(initialData?.rg_inscricao_estadual ?? ""))
+								: formatSupplierRegistration(String(initialData?.rg_inscricao_estadual ?? ""))
 						}
 						onInput={
 							isFisica
 								? (event) => formatInput(event, formatRg)
-								: (event) => formatInput(event, formatInscricaoEstadual)
+								: (event) => formatInput(event, formatSupplierRegistration)
 						}
 						className={inputClass}
 					/>
@@ -388,15 +395,26 @@ export function FornecedorFormFields({
 						id="cpf_cnpj"
 						ref={cpfCnpjRef}
 						name="cpf_cnpj"
-						inputMode="numeric"
-						pattern={isFisica ? "\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}" : "\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2}"}
+						inputMode={isFisica ? "numeric" : "text"}
+						pattern={isFisica ? "\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}" : "[A-Z0-9]{2}\\.?[A-Z0-9]{3}\\.?[A-Z0-9]{3}\\/?[A-Z0-9]{4}-?\\d{2}"}
 						minLength={11}
 						maxLength={isFisica ? 14 : 18}
 						placeholder={isFisica ? "Ex: 000.000.000-00" : "Ex: 00.000.000/0001-00"}
-						defaultValue={formatCpfCnpj(String(initialData?.cpf_cnpj ?? ""), isFisica ? 11 : 14)}
-						onInput={(event) => formatInput(event, (value) => formatCpfCnpj(value, isFisica ? 11 : 14))}
+						defaultValue={isFisica ? formatCpfCnpj(String(initialData?.cpf_cnpj ?? ""), 11) : formatSupplierCnpj(String(initialData?.cpf_cnpj ?? ""))}
+						onInput={(event) => {
+							formatInput(event, (value) => isFisica ? formatCpfCnpj(value, 11) : formatSupplierCnpj(value));
+							clearSelectError("cpf_cnpj");
+						}}
+						onBlur={(event) => {
+							if (event.currentTarget.value && !(isFisica ? isValidCpf(event.currentTarget.value) : isValidCnpj(event.currentTarget.value))) {
+								setSelectErrors((current) => ({ ...current, cpf_cnpj: `${isFisica ? "CPF" : "CNPJ"} inválido. Confira os dígitos verificadores.` }));
+							}
+						}}
+						aria-invalid={Boolean(selectErrors.cpf_cnpj)}
+						aria-describedby={selectErrors.cpf_cnpj ? "cpf-cnpj-error" : undefined}
 						className={inputClass}
 					/>
+					{selectErrors.cpf_cnpj && <p id="cpf-cnpj-error" className="text-sm text-red-600" role="alert">{selectErrors.cpf_cnpj}</p>}
 				</div>
 			</div>
 
